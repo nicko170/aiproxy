@@ -71,7 +71,9 @@ func TestSelectAffinityYieldsToTheRecoveredGroup(t *testing.T) {
 }
 
 func TestSelectAffinityHoldsWhileTheGroupIsSpent(t *testing.T) {
-	m := mgr(t, grouped("a", 0, "personal"), grouped("b", 1, "personal"), grouped("g", 5, "gt"))
+	// a and b share a priority: affinity breaks ties, it never beats priority
+	// (see TestSelectAffinityYieldsToABetterPriorityOnceItRecovers).
+	m := mgr(t, grouped("a", 0, "personal"), grouped("b", 0, "personal"), grouped("g", 5, "gt"))
 	m.RecordSession("s", "b")
 	m.MarkRateLimited("g", time.Hour)
 	if got := mustSelect(t, m, SelectRequest{SessionID: "s", Group: "gt"}); got != "b" {

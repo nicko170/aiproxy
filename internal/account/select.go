@@ -115,18 +115,6 @@ func (m *Manager) Select(req SelectRequest) (Account, error) {
 		}
 	}
 
-	// Affinity holds inside the preferred group. Outside it — a session that
-	// spilled — it holds only while the group still cannot serve, so spilled
-	// work comes home when the group recovers, at the cost of one cold cache.
-	if m.opts.SessionAffinity && req.SessionID != "" {
-		if id, ok := m.affinity[req.SessionID]; ok {
-			if a := m.byID[id]; a != nil && m.eligibleLocked(a, req, nowMS) &&
-				(a.Group == req.Group || (len(inGroup) == 0 && !req.Strict)) {
-				return copyAccount(a), nil
-			}
-		}
-	}
-
 	candidates := eligible
 	switch {
 	case len(inGroup) > 0:
@@ -136,6 +124,24 @@ func (m *Manager) Select(req SelectRequest) (Account, error) {
 	}
 	if len(candidates) == 0 {
 		return Account{}, ErrNoAccount
+	}
+
+	// Affinity breaks ties; it never overrides group or priority. Inside the
+	// preferred group it holds. Outside it — a session that spilled — it holds
+	// only while the group still cannot serve. And it holds only while nothing
+	// of better priority can serve. Either way spilled work comes home when the
+	// better accounts recover, at the cost of one cold cache: holding a session
+	// on a fallback tier for its warm cache drains an allowance the operator
+	// ranked as last resort, and a fallback with only a weekly window would
+	// keep that session for days.
+	if m.opts.SessionAffinity && req.SessionID != "" {
+		if id, ok := m.affinity[req.SessionID]; ok {
+			if a := m.byID[id]; a != nil && m.eligibleLocked(a, req, nowMS) &&
+				(a.Group == req.Group || (len(inGroup) == 0 && !req.Strict)) &&
+				a.Priority <= bestPriority(candidates) {
+				return copyAccount(a), nil
+			}
+		}
 	}
 
 	sort.SliceStable(candidates, func(i, j int) bool {
@@ -161,6 +167,18 @@ func (m *Manager) Select(req SelectRequest) (Account, error) {
 		return ai.ID < aj.ID // deterministic
 	})
 	return copyAccount(candidates[0]), nil
+}
+
+// bestPriority is the lowest (best) priority among accounts. accounts must be
+// non-empty.
+func bestPriority(accounts []*Account) int {
+	best := accounts[0].Priority
+	for _, a := range accounts[1:] {
+		if a.Priority < best {
+			best = a.Priority
+		}
+	}
+	return best
 }
 
 func (m *Manager) eligibleLocked(a *Account, req SelectRequest, nowMS int64) bool {

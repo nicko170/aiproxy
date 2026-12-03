@@ -312,19 +312,46 @@ func TestSelectDeprioritizesPausedAccountWithoutExcludingIt(t *testing.T) {
 }
 
 func TestSelectHonoursSessionAffinityThenYields(t *testing.T) {
-	m := mgr(t, acct("a", 0), acct("b", 5))
+	m := mgr(t, acct("a", 0), acct("b", 0))
 	m.RecordSession("sess-1", "b")
 
 	got, _ := m.Select(SelectRequest{SessionID: "sess-1"})
 	if got.ID != "b" {
-		t.Errorf("selected %q, want the pinned account b even at worse priority", got.ID)
+		t.Errorf("selected %q, want the affined account b over an equal-priority peer", got.ID)
 	}
 
-	// When the pinned account becomes ineligible, affinity yields.
+	// When the affined account becomes ineligible, affinity yields.
 	m.MarkRateLimited("b", time.Hour)
 	got, _ = m.Select(SelectRequest{SessionID: "sess-1"})
 	if got.ID != "a" {
 		t.Errorf("selected %q, want a once b is ineligible", got.ID)
+	}
+}
+
+// A session that spilled onto a fallback tier while the primary tier was spent
+// must come home once the primary recovers. Holding it on the fallback for the
+// sake of a warm cache drains an allowance the operator ranked as last resort —
+// and a fallback with only a weekly window never goes ineligible on its own, so
+// the session would otherwise stay there for days. One cold cache write is the
+// price, and it is paid at most once per primary window reset.
+func TestSelectAffinityYieldsToABetterPriorityOnceItRecovers(t *testing.T) {
+	m := mgr(t, acct("primary", 0), acct("fallback", 1))
+	m.UpdateQuota("primary", []provider.QuotaBucket{{Name: "5h", Utilization: 1}})
+
+	if got := mustSelect(t, m, SelectRequest{SessionID: "s"}); got != "fallback" {
+		t.Fatalf("selected %q, want fallback while primary is spent", got)
+	}
+	m.RecordSession("s", "fallback")
+
+	// Still spent: the session keeps its warm fallback.
+	if got := mustSelect(t, m, SelectRequest{SessionID: "s"}); got != "fallback" {
+		t.Errorf("selected %q, want fallback to hold while primary is still spent", got)
+	}
+
+	// The primary's window resets.
+	m.UpdateQuota("primary", []provider.QuotaBucket{{Name: "5h", Utilization: 0}})
+	if got := mustSelect(t, m, SelectRequest{SessionID: "s"}); got != "primary" {
+		t.Errorf("selected %q, want primary: affinity must not hold a session on a worse priority", got)
 	}
 }
 

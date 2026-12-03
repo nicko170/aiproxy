@@ -126,11 +126,11 @@ func TestSetSwitchThresholdTakesEffectImmediately(t *testing.T) {
 }
 
 func TestSetSessionAffinityTakesEffectImmediately(t *testing.T) {
-	m := mgr(t, acct("a", 0), acct("b", 1))
+	m := mgr(t, acct("a", 0), acct("b", 0))
 	m.RecordSession("sess-1", "b")
 
-	// Affinity starts enabled: the pinned (higher-priority-number) account wins
-	// over the lower-priority one for this session.
+	// Affinity starts enabled: the affined account wins over an equal-priority
+	// peer that the ID tie-break would otherwise pick.
 	got, err := m.Select(SelectRequest{Model: "claude-sonnet", SessionID: "sess-1"})
 	if err != nil {
 		t.Fatalf("Select: %v", err)
@@ -146,7 +146,7 @@ func TestSetSessionAffinityTakesEffectImmediately(t *testing.T) {
 		t.Fatalf("Select: %v", err)
 	}
 	if got.ID != "a" {
-		t.Errorf("selected %q, want a (lowest priority; affinity is disabled)", got.ID)
+		t.Errorf("selected %q, want a (ID tie-break; affinity is disabled)", got.ID)
 	}
 }
 
