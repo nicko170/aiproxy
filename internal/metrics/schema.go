@@ -4,7 +4,7 @@ package metrics
 // forward-only and each must be safe to run against a database already at a
 // later version (they are skipped), so an older binary never rewrites a newer
 // schema.
-const SchemaVersion = 1
+const SchemaVersion = 2
 
 // migrations are applied in order; index+1 is the version each produces.
 var migrations = []string{
@@ -58,5 +58,26 @@ CREATE TABLE IF NOT EXISTS usage_buckets (
   cost_micros        INTEGER,
   PRIMARY KEY (bucket_start, granularity, account_id, model)
 );
+`,
+	// v2: per-session context (project, folder, branch, machine), so spend can
+	// be attributed to projects. Requests stay the source of truth for spend;
+	// this table only names what a session is, and is joined at read time, so
+	// context learned late attributes the session's earlier requests too.
+	`
+CREATE TABLE IF NOT EXISTS sessions (
+  session_id     TEXT PRIMARY KEY,
+  first_seen     INTEGER NOT NULL,
+  last_seen      INTEGER NOT NULL,
+  project        TEXT,
+  project_name   TEXT,
+  cwd            TEXT,
+  git_root       TEXT,
+  branch         TEXT,
+  remote         TEXT,
+  device_id      TEXT,
+  client_version TEXT
+);
+CREATE INDEX IF NOT EXISTS sessions_last_seen ON sessions(last_seen);
+CREATE INDEX IF NOT EXISTS requests_session_started ON requests(session_id, started_at);
 `,
 }

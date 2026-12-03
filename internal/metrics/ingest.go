@@ -20,8 +20,9 @@ type IngestOptions struct {
 }
 
 type entry struct {
-	sample *Sample
-	quota  *QuotaSample
+	sample  *Sample
+	quota   *QuotaSample
+	session *SessionInfo
 }
 
 // Ingester accepts samples without ever blocking the caller and writes them in
@@ -123,6 +124,26 @@ func (i *Ingester) RecordQuota(q QuotaSample) {
 	}
 	select {
 	case i.ch <- entry{quota: &q}:
+	default:
+		i.dropped.Add(1)
+	}
+}
+
+// RecordSession queues a session's context under the same no-blocking,
+// stopped-checked-first contract as Record. A session with no id is ignored:
+// there is nothing to key it on.
+func (i *Ingester) RecordSession(si SessionInfo) {
+	if si.SessionID == "" {
+		return
+	}
+	select {
+	case <-i.stopped:
+		i.dropped.Add(1)
+		return
+	default:
+	}
+	select {
+	case i.ch <- entry{session: &si}:
 	default:
 		i.dropped.Add(1)
 	}
@@ -271,6 +292,28 @@ VALUES (?,?,?,?,?)`)
 	}
 	defer quotaStmt.Close()
 
+	// An empty value keeps the known one: a later request may carry less
+	// context (a body without safeguards) without erasing what we learned.
+	sessStmt, err := tx.PrepareContext(ctx, `
+INSERT INTO sessions (session_id, first_seen, last_seen, project, project_name, cwd,
+  git_root, branch, remote, device_id, client_version)
+VALUES (?,?,?,?,?,?,?,?,?,?,?)
+ON CONFLICT(session_id) DO UPDATE SET
+  first_seen     = min(first_seen, excluded.first_seen),
+  last_seen      = max(last_seen, excluded.last_seen),
+  project        = COALESCE(excluded.project, project),
+  project_name   = COALESCE(excluded.project_name, project_name),
+  cwd            = COALESCE(excluded.cwd, cwd),
+  git_root       = COALESCE(excluded.git_root, git_root),
+  branch         = COALESCE(excluded.branch, branch),
+  remote         = COALESCE(excluded.remote, remote),
+  device_id      = COALESCE(excluded.device_id, device_id),
+  client_version = COALESCE(excluded.client_version, client_version)`)
+	if err != nil {
+		return fmt.Errorf("prepare session upsert: %w", err)
+	}
+	defer sessStmt.Close()
+
 	for _, e := range batch {
 		switch {
 		case e.sample != nil:
@@ -293,6 +336,15 @@ VALUES (?,?,?,?,?)`)
 				q.At, q.AccountID, q.Bucket, q.Utilization, nullIfZero(q.ResetsAt),
 			); err != nil {
 				return fmt.Errorf("insert quota row: %w", err)
+			}
+		case e.session != nil:
+			si := e.session
+			if _, err := sessStmt.ExecContext(ctx,
+				si.SessionID, si.SeenAt, si.SeenAt, nullIfEmpty(si.Project), nullIfEmpty(si.ProjectName),
+				nullIfEmpty(si.Cwd), nullIfEmpty(si.GitRoot), nullIfEmpty(si.Branch), nullIfEmpty(si.Remote),
+				nullIfEmpty(si.DeviceID), nullIfEmpty(si.ClientVersion),
+			); err != nil {
+				return fmt.Errorf("upsert session row: %w", err)
 			}
 		}
 	}

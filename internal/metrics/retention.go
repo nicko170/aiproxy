@@ -52,6 +52,9 @@ func PruneOnce(ctx context.Context, s *Store, now time.Time, retain time.Duratio
 	if _, err := s.DB().ExecContext(ctx, `DELETE FROM quota_samples WHERE at < ?`, cutoff); err != nil {
 		return deleted, fmt.Errorf("prune quota samples: %w", err)
 	}
+	if _, err := s.DB().ExecContext(ctx, `DELETE FROM sessions WHERE last_seen < ?`, cutoff); err != nil {
+		return deleted, fmt.Errorf("prune sessions: %w", err)
+	}
 	return deleted, nil
 }
 

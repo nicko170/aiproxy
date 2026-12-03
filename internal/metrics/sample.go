@@ -39,3 +39,20 @@ type QuotaSample struct {
 	Utilization float64
 	ResetsAt    int64
 }
+
+// SessionInfo is what a client session told us about itself: where it runs and
+// what it is working on. Every field but SessionID and SeenAt is optional, and
+// an empty value never overwrites a known one.
+type SessionInfo struct {
+	SessionID string
+	SeenAt    int64 // unix ms
+
+	Project       string // host/owner/repo, else git root, else cwd
+	ProjectName   string // owner/repo, else base name
+	Cwd           string
+	GitRoot       string
+	Branch        string
+	Remote        string // host/owner/repo
+	DeviceID      string
+	ClientVersion string
+}
