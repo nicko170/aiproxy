@@ -478,6 +478,14 @@ func buildHandler(cfg config.Config, store *config.Store, log *slog.Logger, ing 
 		Dropped:             ing.Dropped,
 		View:                vl,
 		Privacy:             pf,
+		OnSession: func(id string, at int64, c proxy.SessionContext) {
+			project, name := c.Project()
+			ing.RecordSession(metrics.SessionInfo{
+				SessionID: id, SeenAt: at, Project: project, ProjectName: name,
+				Cwd: c.Cwd, GitRoot: c.GitRoot, Branch: c.Branch, Remote: c.Remote,
+				DeviceID: c.DeviceID, ClientVersion: c.ClientVersion,
+			})
+		},
 		OnResult: func(req proxy.Request, res proxy.Result) {
 			log.Info("request",
 				"model", req.Model, "requestedModel", req.RequestedModel, "account", res.AccountID,

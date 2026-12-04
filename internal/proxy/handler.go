@@ -241,6 +241,11 @@ type HandlerOptions struct {
 	Log           *slog.Logger
 	// OnResult receives every completed attempt. Stage 2 wires metrics here.
 	OnResult func(Request, Result)
+	// OnSession receives a session's context (project, folder, branch,
+	// machine) at most once a minute per session, and never for a request
+	// without a session id. Called on the request goroutine, so it must not
+	// block: production hands it to the metrics ingester's non-blocking queue.
+	OnSession func(sessionID string, at int64, c SessionContext)
 	// Upstream is the base URL for passthrough paths (no account selection).
 	Upstream string
 	// PassthroughPrefixes are relayed with the client's own credential.
@@ -281,6 +286,7 @@ func proxyHandler(o HandlerOptions) http.HandlerFunc {
 		// from a table the request already carries.
 		o.Attempter.privacy = o.Privacy
 	}
+	sessions := newSessionTracker()
 	return func(w http.ResponseWriter, r *http.Request) {
 		// The reserved namespace is refused HERE, at the point of harm, rather
 		// than only in the router. chi matches on r.URL.RawPath when it is set, so
@@ -348,6 +354,14 @@ func proxyHandler(o HandlerOptions) http.HandlerFunc {
 		// privacy filter: redaction may rewrite the very text a rule matches.
 		if o.Manager != nil {
 			req.Route = o.Manager.Classify(req.SessionID, req.Body)
+		}
+
+		// Also ahead of the privacy filter, for the same reason: the paths and
+		// branch read here are exactly what redaction might rewrite.
+		if o.OnSession != nil && req.SessionID != "" {
+			if now := time.Now(); sessions.due(req.SessionID, now) {
+				o.OnSession(req.SessionID, now.UnixMilli(), ExtractSessionContext(req.Body, r.Header))
+			}
 		}
 
 		if req.Model != "" {
