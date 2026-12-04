@@ -1,0 +1,28 @@
+! aiproxy  ·  on 127.0.0.1:8118  ·  up 4h12m  ·  2 in flight                    
+  1 overview   2 activity   3 usage   4 accounts   5 settings   6 sessions      
+────────────────────────────────────────────────────────────────────────────────
+  3 live sessions  ·  project spend over 24h
+
+  ▾ acme/proxy                         2 live       $41.20 / 24h
+›   ▾ 7ee3b5f4  main            nick@example.com (Perso…     2m ago      $18.10
+        session   7ee3b5f4-b2de-4fd5-9c28-d7ae59493a7a
+        folder    /Users/nick/code/proxy
+        git root  /Users/nick/code/proxy
+        remote    github.com/acme/proxy
+        machine   ec39f212411f
+        client    2.1.336
+        models    claude-opus-5-5, claude-haiku-5-5
+        seen      11:30 → 14:28
+        tokens    412 req · in 120.0k · out 48.0k · cache r 9.4M w 610.0k
+        accounts  ops@example.com (Ops)          12 req      $0.60  11:30–11:40
+                  nick@example.com (Personal)   400 req     $17.50  11:41–14:28
+    ▸ 0afc8fb2  fix/affinity-y… ops@example.com (Ops)    ⇢   1h ago      $23.10
+  ▾ unattributed                       1 live      $310.00 / 24h
+    ▸ e15223bd  -               ops@example.com (Ops)        5h ago       $4.20
+
+
+
+
+
+
+  enter open/close  ·  e expand all  ·  m move  ·  ? help  ·  q quit            

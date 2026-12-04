@@ -17,7 +17,7 @@ import (
 
 const claudeCodeFirstPartyEnv = "_CLAUDE_CODE_ASSUME_FIRST_PARTY_BASE_URL=1"
 
-// screenID names the five screens, in tab order.
+// screenID names the six screens, in tab order.
 type screenID int
 
 const (
@@ -26,11 +26,12 @@ const (
 	screenUsage
 	screenAccounts
 	screenSettings
+	screenSessions
 	screenCount
 )
 
 func (s screenID) String() string {
-	return [...]string{"overview", "activity", "usage", "accounts", "settings"}[s]
+	return [...]string{"overview", "activity", "usage", "accounts", "settings", "sessions"}[s]
 }
 
 // refreshEvery is the cadence of the status/accounts snapshot. It is a
@@ -95,6 +96,7 @@ type Model struct {
 	accts    acctsState
 	settings settingsState
 	overview overviewState
+	sess     sessionsState
 	login    loginState
 	// loginSeq stamps every started flow and its resulting messages. A flow
 	// that is cancelled and replaced (the long-lived toggle) can still deliver
@@ -355,6 +357,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.fetchingOverview = true
 			cmds = append(cmds, m.fetchOverview())
 		}
+		var sc tea.Cmd
+		if m, sc = m.maybeFetchSessions(); sc != nil {
+			cmds = append(cmds, sc)
+		}
 		return m, tea.Batch(cmds...)
 
 	case statusMsg:
@@ -414,6 +420,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// A mutation changed the world; re-read it now rather than at the
 		// next cadence tick.
 		m.fetchingStatus = true
+		if m.screen == screenSessions {
+			var sc tea.Cmd
+			m, sc = m.refetchSessions()
+			return m, tea.Batch(m.fetchStatus(), sc)
+		}
 		return m, m.fetchStatus()
 
 	case openedMsg:
@@ -451,6 +462,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cmd != nil {
 		return m, cmd
 	}
+	m, cmd = m.updateSessions(msg)
+	if cmd != nil {
+		return m, cmd
+	}
 	m, cmd = m.updateLogin(msg)
 	return m, cmd
 }
@@ -484,6 +499,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.screen == screenAccounts && (m.accts.confirming || m.accts.importing || m.accts.grouping) {
 		return m.accountsKey(msg)
 	}
+	// The session move picker is modal for the same reason.
+	if m.screen == screenSessions && m.sess.picking {
+		return m.sessionsKey(msg)
+	}
 
 	if m.help {
 		switch msg.String() {
@@ -508,6 +527,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "5":
 		m.screen = screenSettings
 		return m, m.enterSettings()
+	case "6":
+		return m.switchScreen(screenSessions)
 	case "tab":
 		return m.switchScreen((m.screen + 1) % screenCount)
 	case "shift+tab":
@@ -538,6 +559,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.accountsKey(msg)
 		case screenSettings:
 			return m.settingsKey(msg)
+		case screenSessions:
+			return m.sessionsKey(msg)
 		}
 	}
 	return m, nil
@@ -571,6 +594,9 @@ func (m Model) switchScreen(s screenID) (tea.Model, tea.Cmd) {
 		return m, m.enterUsage()
 	case screenSettings:
 		return m, m.enterSettings()
+	case screenSessions:
+		m2, cmd := m.refetchSessions()
+		return m2, cmd
 	}
 	return m, nil
 }
@@ -611,6 +637,8 @@ func (m Model) View() string {
 			content = m.viewAccounts(contentH)
 		case screenSettings:
 			content = m.viewSettings(contentH)
+		case screenSessions:
+			content = m.viewSessions(contentH)
 		}
 	}
 	content = fitHeight(content, contentH)
@@ -876,6 +904,8 @@ func (m Model) viewFooter() string {
 			keys = m.accountsFooter()
 		case screenSettings:
 			keys = m.settingsFooter()
+		case screenSessions:
+			keys = m.sessionsFooter()
 		}
 	}
 	global := []string{"? help", "q quit"}
@@ -912,7 +942,7 @@ func (m Model) viewHelp(h int) string {
 	// screen, this one included) stopped being repeated here. The dim section
 	// headers do the grouping the blank lines used to.
 	rows := [][2]string{
-		{"1–5, tab", "switch screens"},
+		{"1–6, tab", "switch screens"},
 		{"l", "log in — choose Anthropic or ChatGPT"},
 		{"p", "probe quota now"},
 		{"o", "open the dashboard"},

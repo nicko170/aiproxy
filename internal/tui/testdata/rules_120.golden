@@ -1,5 +1,5 @@
 ! aiproxy  ·  on 127.0.0.1:8118  ·  up 4h12m  ·  2 in flight  ·  p95 1.24s                                              
-  1 overview   2 activity   3 usage   4 accounts   5 settings                                                           
+  1 overview   2 activity   3 usage   4 accounts   5 settings   6 sessions                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
   routing rules  ·  text in a request → preferred group, first match wins
 

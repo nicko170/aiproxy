@@ -239,7 +239,61 @@ func frameCases() map[string]func(w, h int) Model {
 			m.login = loginState{picking: true}
 			return m
 		},
+		"sessions": func(w, h int) Model {
+			m := fixtureModel(w, h)
+			m.screen = screenSessions
+			m.sess.list, m.sess.projects = fixtureSessions()
+			return m
+		},
+		"sessions_expanded": func(w, h int) Model {
+			m := fixtureModel(w, h)
+			m.screen = screenSessions
+			m.sess.list, m.sess.projects = fixtureSessions()
+			m.sess.sel = 1
+			m.sess.expanded = map[string]bool{"7ee3b5f4-b2de-4fd5-9c28-d7ae59493a7a": true}
+			return m
+		},
+		"sessions_picker": func(w, h int) Model {
+			m := fixtureModel(w, h)
+			m.screen = screenSessions
+			m.sess.list, m.sess.projects = fixtureSessions()
+			m.sess.sel = 1
+			m.sess.picking = true
+			return m
+		},
 	}
+}
+
+func fixtureSessions() ([]view.Session, []view.ProjectSpend) {
+	now := fixtureNow.UnixMilli()
+	list := []view.Session{
+		{
+			ID: "7ee3b5f4-b2de-4fd5-9c28-d7ae59493a7a", Project: "github.com/acme/proxy", ProjectName: "acme/proxy",
+			Cwd: "/Users/nick/code/proxy", GitRoot: "/Users/nick/code/proxy", Branch: "main",
+			Remote: "github.com/acme/proxy", DeviceID: "ec39f212411f2164477f", ClientVersion: "2.1.336",
+			AccountID: "a1", FirstSeen: now - 3*3600_000, LastSeen: now - 2*60_000,
+			Requests: 412, InputTokens: 120_000, OutputTokens: 48_000, CacheReadTokens: 9_400_000, CacheWriteTokens: 610_000,
+			CostMicros: 18_100_000, Models: []string{"claude-opus-5-5", "claude-haiku-5-5"},
+			Accounts: []view.SessionAccount{
+				{AccountID: "a2", Requests: 12, CostMicros: 600_000, FirstAt: now - 3*3600_000, LastAt: now - 170*60_000},
+				{AccountID: "a1", Requests: 400, CostMicros: 17_500_000, FirstAt: now - 169*60_000, LastAt: now - 2*60_000},
+			},
+		},
+		{
+			ID: "0afc8fb2-1111-2222-3333-444455556666", Project: "github.com/acme/proxy", ProjectName: "acme/proxy",
+			Cwd: "/Users/nick/code/proxy-worktrees/fix-affinity", Branch: "fix/affinity-yields",
+			AccountID: "a1", MovedTo: "a2", LastSeen: now - 61*60_000, Requests: 90, CostMicros: 23_100_000,
+		},
+		{
+			ID: "e15223bd-aaaa-bbbb-cccc-ddddeeeeffff", AccountID: "a2", LastSeen: now - 5*3600_000,
+			Requests: 30, CostMicros: 4_200_000,
+		},
+	}
+	projects := []view.ProjectSpend{
+		{Project: "github.com/acme/proxy", ProjectName: "acme/proxy", Sessions: 2, CostMicros: 41_200_000},
+		{Project: "", Sessions: 5, CostMicros: 310_000_000},
+	}
+	return list, projects
 }
 
 func mustModel(mo interface{ View() string }, _ any) (Model, bool) {
