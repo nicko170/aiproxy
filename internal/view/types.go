@@ -341,3 +341,59 @@ type Event struct {
 	CacheReadTokens  int64  `json:"cacheReadTokens"`
 	CacheWriteTokens int64  `json:"cacheWriteTokens"`
 }
+
+// Session is one client session seen in the last 24h: what it is, where it
+// runs, which account it is on, and what it has cost over the retained
+// history. Context fields are empty until the session sends a request they can
+// be read from.
+type Session struct {
+	ID            string `json:"id"`
+	Project       string `json:"project"`
+	ProjectName   string `json:"projectName"`
+	Cwd           string `json:"cwd"`
+	GitRoot       string `json:"gitRoot"`
+	Branch        string `json:"branch"`
+	Remote        string `json:"remote"`
+	DeviceID      string `json:"deviceId"`
+	ClientVersion string `json:"clientVersion"`
+	// AccountID is the account currently serving the session: its affinity,
+	// or the last account in its history when affinity has nothing.
+	AccountID string `json:"accountId"`
+	// MovedTo is the account an operator moved the session to, or "".
+	MovedTo string `json:"movedTo,omitempty"`
+
+	FirstSeen        int64            `json:"firstSeen"`
+	LastSeen         int64            `json:"lastSeen"`
+	Requests         int64            `json:"requests"`
+	InputTokens      int64            `json:"inputTokens"`
+	OutputTokens     int64            `json:"outputTokens"`
+	CacheReadTokens  int64            `json:"cacheReadTokens"`
+	CacheWriteTokens int64            `json:"cacheWriteTokens"`
+	CostMicros       int64            `json:"costMicros"`
+	Models           []string         `json:"models"`
+	Accounts         []SessionAccount `json:"accounts"`
+}
+
+// SessionAccount is one account's share of a session.
+type SessionAccount struct {
+	AccountID  string `json:"accountId"`
+	Requests   int64  `json:"requests"`
+	CostMicros int64  `json:"costMicros"`
+	FirstAt    int64  `json:"firstAt"`
+	LastAt     int64  `json:"lastAt"`
+}
+
+// ProjectSpend is one project's spend over a window. Project "" collects
+// sessions whose project is not known yet; it shrinks as those sessions send
+// new requests and their history is attributed.
+type ProjectSpend struct {
+	Project          string `json:"project"`
+	ProjectName      string `json:"projectName"`
+	Sessions         int64  `json:"sessions"`
+	Requests         int64  `json:"requests"`
+	InputTokens      int64  `json:"inputTokens"`
+	OutputTokens     int64  `json:"outputTokens"`
+	CacheReadTokens  int64  `json:"cacheReadTokens"`
+	CacheWriteTokens int64  `json:"cacheWriteTokens"`
+	CostMicros       int64  `json:"costMicros"`
+}

@@ -112,4 +112,15 @@ type Source interface {
 	// Availability is NOT read here — it rides on ServerStatus's Update field,
 	// off a background cache, so no UI ever blocks a frame on github.com.
 	ApplyUpdate(ctx context.Context) (UpdateResult, error)
+
+	// Sessions lists client sessions with a request in the last 24h, most
+	// recently active first.
+	Sessions(ctx context.Context) ([]Session, error)
+	// ProjectSpend totals spend in w by project. A session whose project is
+	// learned late counts toward it for its whole retained history.
+	ProjectSpend(ctx context.Context, w Window) ([]ProjectSpend, error)
+	// MoveSession sends one session to accountID ahead of the pin, affinity
+	// and ranking, until that account runs out or the session goes idle for
+	// 24h. An empty accountID clears the move. Live, never persisted.
+	MoveSession(ctx context.Context, sessionID, accountID string) error
 }

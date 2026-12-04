@@ -44,6 +44,9 @@ func NewRouter(o HandlerOptions) http.Handler {
 		cp.Post("/api/v1/probe", probeNowHandler(o))
 		cp.Post("/api/v1/update", applyUpdateHandler(o))
 		cp.Post("/api/v1/accounts/import", importCredentialsHandler(o))
+		cp.Get("/api/v1/sessions", sessionsHandler(o))
+		cp.Get("/api/v1/projects", projectSpendHandler(o))
+		cp.Post("/api/v1/sessions/{id}/account", moveSessionHandler(o))
 
 		// Login is the one view.Source method served by more than a single
 		// 1:1 route: "begin" is its mapped route (view.Source.Login), while

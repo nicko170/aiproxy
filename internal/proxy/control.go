@@ -546,3 +546,48 @@ func writeUpdateError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 	}
 }
+
+func sessionsHandler(o HandlerOptions) http.HandlerFunc {
+	return controlHandler(o, func(src view.Source, w http.ResponseWriter, r *http.Request) {
+		sessions, err := src.Sessions(r.Context())
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+			return
+		}
+		writeJSON(w, sessions)
+	})
+}
+
+func projectSpendHandler(o HandlerOptions) http.HandlerFunc {
+	return controlHandler(o, func(src view.Source, w http.ResponseWriter, r *http.Request) {
+		win, ok := parseWindow(r)
+		if !ok {
+			writeError(w, http.StatusBadRequest, "invalid_request_error", "from and to are required unix-ms query parameters")
+			return
+		}
+		projects, err := src.ProjectSpend(r.Context(), win)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
+			return
+		}
+		writeJSON(w, projects)
+	})
+}
+
+// moveSessionHandler moves one session to an account; an empty accountId
+// clears the move. Same body shape as the global pin.
+func moveSessionHandler(o HandlerOptions) http.HandlerFunc {
+	return controlHandler(o, func(src view.Source, w http.ResponseWriter, r *http.Request) {
+		id := chi.URLParam(r, "id")
+		var body pinBody
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_request_error", "malformed request body")
+			return
+		}
+		if err := src.MoveSession(r.Context(), id, body.AccountID); err != nil {
+			writeMutationError(w, err)
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	})
+}

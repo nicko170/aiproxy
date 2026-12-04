@@ -37,6 +37,9 @@ var routeFor = map[string]struct{ method, pattern string }{
 	"ImportCredentials":   {http.MethodPost, ReservedPrefix + "/api/v1/accounts/import"},
 	"ProbeNow":            {http.MethodPost, ReservedPrefix + "/api/v1/probe"},
 	"ApplyUpdate":         {http.MethodPost, ReservedPrefix + "/api/v1/update"},
+	"Sessions":            {http.MethodGet, ReservedPrefix + "/api/v1/sessions"},
+	"ProjectSpend":        {http.MethodGet, ReservedPrefix + "/api/v1/projects"},
+	"MoveSession":         {http.MethodPost, ReservedPrefix + "/api/v1/sessions/{id}/account"},
 }
 
 // unroutedAllowlist names Source methods deliberately reachable through no
