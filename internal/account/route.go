@@ -83,6 +83,7 @@ func (m *Manager) SetRouting(rules []config.RoutingRule, defaultGroup string, de
 func (m *Manager) Classify(sessionID string, body []byte) Route {
 	m.mu.Lock()
 	if sessionID != "" {
+		m.touchSessionLocked(sessionID)
 		if r, ok := m.sessionRoutes[sessionID]; ok {
 			m.mu.Unlock()
 			return r

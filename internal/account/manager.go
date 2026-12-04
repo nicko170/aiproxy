@@ -69,10 +69,18 @@ type Manager struct {
 	// rules, defaultRoute and sessionRoutes are the routing-rule state; see
 	// route.go. sessionRoutes remembers the route a session's first matching
 	// request decided, so background calls that omit the matched text follow
-	// it. Same lifetime as affinity: in memory, never pruned.
+	// it. Same lifetime as affinity: in memory, pruned after 24h idle.
 	rules         []compiledRule
 	defaultRoute  Route
 	sessionRoutes map[string]Route
+
+	// moves are per-session operator overrides (see sessions.go): a moved
+	// session goes to its account ahead of the pin, affinity and ranking.
+	moves map[string]string
+	// sessionSeen is each session's last request (unix ms). It is what lets
+	// affinity, sessionRoutes and moves be pruned once a session goes idle.
+	sessionSeen      map[string]int64
+	lastSessionPrune int64
 }
 
 func New(accts []config.Account, providers map[string]provider.Provider, opts Options) *Manager {
@@ -96,6 +104,8 @@ func New(accts []config.Account, providers map[string]provider.Provider, opts Op
 
 		defaultRoute:  Route{Rule: -1},
 		sessionRoutes: map[string]Route{},
+		moves:         map[string]string{},
+		sessionSeen:   map[string]int64{},
 	}
 	for _, c := range accts {
 		a := fromConfig(c)

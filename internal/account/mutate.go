@@ -69,6 +69,11 @@ func (m *Manager) Remove(id string) error {
 			delete(m.affinity, session)
 		}
 	}
+	for session, acctID := range m.moves {
+		if acctID == id {
+			delete(m.moves, session)
+		}
+	}
 	return nil
 }
 

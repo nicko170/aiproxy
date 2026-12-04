@@ -95,6 +95,13 @@ func (m *Manager) Select(req SelectRequest) (Account, error) {
 
 	nowMS := m.opts.Now().UnixMilli()
 
+	// A session move is the most specific operator decision, so it comes
+	// before the global pin. Strict work skips a move outside its group, the
+	// same way it skips the pin.
+	if a := m.movedChoiceLocked(req, nowMS); a != nil {
+		return copyAccount(a), nil
+	}
+
 	// The operator override comes first: ahead of affinity, ahead of ranking.
 	// Strict work skips a pin outside its group without touching it — a strict
 	// rule is a wall, and the pin still applies to everything else.
