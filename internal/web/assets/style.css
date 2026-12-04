@@ -169,3 +169,21 @@ ol.rules { padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.6
 button.primary { border-color: var(--accent); color: var(--accent); font-weight: 600; }
 .warn-text { color: var(--warning); }
 .result p { margin: 0.1rem 0; }
+
+/* Sessions: project groups and session rows as native <details>. */
+.sessions { display: flex; flex-direction: column; gap: 0.6rem; }
+details.project { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 0.4rem 0.8rem; }
+details.project > summary { display: flex; gap: 1rem; align-items: baseline; cursor: pointer; padding: 0.3rem 0; }
+details.project > summary .num { margin-left: auto; font-variant-numeric: tabular-nums; }
+details.session { border-top: 1px solid var(--line); }
+details.project > summary::before, details.session > summary::before { content: "▸"; color: var(--muted); width: 0.8rem; }
+details.project[open] > summary::before, details.session[open] > summary::before { content: "▾"; }
+details.project > summary, details.session > summary { list-style: none; }
+details.project > summary::-webkit-details-marker, details.session > summary::-webkit-details-marker { display: none; }
+details.session > summary { display: grid; grid-template-columns: 0.8rem 5.5rem 11rem minmax(8rem, 1fr) 14rem 5rem 5.5rem auto;
+  gap: 0.8rem; align-items: center; cursor: pointer; padding: 0.35rem 0; font-size: 13px; }
+details.session > summary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.session > summary .num { text-align: right; font-variant-numeric: tabular-nums; }
+details.session > summary .pill { margin-left: 0.4rem; }
+.session-detail { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.8rem 2rem; padding: 0.4rem 0 0.8rem 1.2rem; }
+.session-detail table.feed { width: auto; }
