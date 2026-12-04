@@ -259,6 +259,7 @@ func frameCases() map[string]func(w, h int) Model {
 			m.sess.list, m.sess.projects = fixtureSessions()
 			m.sess.sel = 1
 			m.sess.picking = true
+			m.sess.pickFor = "7ee3b5f4-b2de-4fd5-9c28-d7ae59493a7a"
 			return m
 		},
 	}

@@ -134,7 +134,11 @@ last-seen time, and entries idle for 24h are pruned (checked at most every few
 minutes, from the request path, under the existing lock).
 
 `MoveSession(sessionID, accountID)` records a move; an empty account id clears
-it. In `Select`, the move is checked **first**, ahead of the global pin, because
+it. A move to an account that is disabled, errored or out of account-wide quota
+is refused (`ErrMoveRefused`, HTTP 409): the next request would end it at once.
+A session's project key only ever upgrades (folder → git root → remote), so a
+request carrying less context cannot move the session's history to another
+project. In `Select`, the move is checked **first**, ahead of the global pin, because
 it is the more specific operator decision:
 
 - eligible: serve it (beats group preference, priority and the global pin);
@@ -166,8 +170,8 @@ New `view.Source` methods, each with one control route (enforced by
 
 ### 4.6 TUI
 
-A sixth screen, **Sessions** (key `6`, in tab order after Accounts). It shows a
-tree grouped by project:
+A sixth screen, **Sessions** (key `6`, last in tab order, so the existing
+`1`–`5` keys keep their screens). It shows a tree grouped by project:
 
 ```
  window: 24h (w)                                     e: expand all  m: move  x: clear move
@@ -199,4 +203,5 @@ account dropdown that moves the session (with a "clear move" option).
 - Exact column widths and colours, following the existing theme helpers.
 - Where the tracker lives in the handler, as long as it runs after the body
   read and before the request is attempted.
-- Polling cadence for the screens (follow the Accounts screen).
+- Both screens poll every 10s while visible (a 30-day rollup reads every request
+  in the window, so not faster).

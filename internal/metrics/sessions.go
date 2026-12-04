@@ -52,7 +52,9 @@ type ProjectRow struct {
 func (s *Store) ActiveSessions(ctx context.Context, since int64) ([]SessionRow, error) {
 	rows, err := s.db.QueryContext(ctx, `
 WITH live AS (
-  SELECT DISTINCT session_id FROM requests
+  -- Pinned to the time index: left alone, the planner prefers a full covering
+  -- scan of requests_session_started for the DISTINCT, which reads every row.
+  SELECT DISTINCT session_id FROM requests INDEXED BY requests_started
   WHERE started_at >= ? AND session_id IS NOT NULL AND session_id != ''
 )
 SELECT r.session_id, r.account_id, COALESCE(r.model, ''),
@@ -132,7 +134,7 @@ SELECT session_id, COALESCE(project,''), COALESCE(project_name,''), COALESCE(cwd
        COALESCE(git_root,''), COALESCE(branch,''), COALESCE(remote,''),
        COALESCE(device_id,''), COALESCE(client_version,'')
 FROM sessions
-WHERE session_id IN (SELECT DISTINCT session_id FROM requests WHERE started_at >= ?)`, since)
+WHERE session_id IN (SELECT DISTINCT session_id FROM requests INDEXED BY requests_started WHERE started_at >= ?)`, since)
 	if err != nil {
 		return fmt.Errorf("session info: %w", err)
 	}

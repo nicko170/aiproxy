@@ -1,6 +1,7 @@
 package account
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -123,5 +124,21 @@ func TestTouchSessionPrunesIdleSessions(t *testing.T) {
 	m.mu.Unlock()
 	if !seen {
 		t.Error("an active session was pruned")
+	}
+}
+
+// A move the next request would immediately end is refused up front, so the
+// operator sees why instead of watching it vanish.
+func TestMoveSessionRefusesAnAccountThatCannotServe(t *testing.T) {
+	m := mgr(t, acct("ok", 0), acct("off", 0), acct("spent", 0))
+	m.byID["off"].Disabled = true
+	m.UpdateQuota("spent", []provider.QuotaBucket{{Name: "7d", Utilization: 1}})
+	for _, id := range []string{"off", "spent"} {
+		if err := m.MoveSession("s", id); !errors.Is(err, ErrMoveRefused) {
+			t.Errorf("move to %s: err = %v, want ErrMoveRefused", id, err)
+		}
+	}
+	if err := m.MoveSession("s", "ok"); err != nil {
+		t.Errorf("move to a healthy account: %v", err)
 	}
 }

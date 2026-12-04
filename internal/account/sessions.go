@@ -1,9 +1,15 @@
 package account
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
+
+// ErrMoveRefused reports a move to an account that could not serve the session:
+// disabled, errored, or out of account-wide quota. The next request would end
+// such a move at once, so it is refused while the operator is looking.
+var ErrMoveRefused = errors.New("cannot move session there")
 
 const (
 	// sessionIdle is how long a session may go without a request before its
@@ -30,8 +36,17 @@ func (m *Manager) MoveSession(sessionID, accountID string) error {
 		delete(m.moves, sessionID)
 		return nil
 	}
-	if m.byID[accountID] == nil {
+	a := m.byID[accountID]
+	if a == nil {
 		return fmt.Errorf("unknown account %q", accountID)
+	}
+	switch {
+	case a.Disabled:
+		return fmt.Errorf("%w: %s is disabled", ErrMoveRefused, a.Label)
+	case a.Status == StatusErrored:
+		return fmt.Errorf("%w: %s needs attention (%s)", ErrMoveRefused, a.Label, a.LastError)
+	case m.pinExhaustedLocked(a, m.opts.Now().UnixMilli()):
+		return fmt.Errorf("%w: %s is out of quota", ErrMoveRefused, a.Label)
 	}
 	m.moves[sessionID] = accountID
 	m.touchSessionLocked(sessionID)

@@ -508,6 +508,10 @@ func writeMutationError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "not_found_error", err.Error())
 		return
 	}
+	if errors.Is(err, view.ErrMoveRefused) {
+		writeError(w, http.StatusConflict, "invalid_request_error", err.Error())
+		return
+	}
 	writeError(w, http.StatusInternalServerError, "internal_error", err.Error())
 }
 

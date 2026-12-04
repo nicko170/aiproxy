@@ -36,6 +36,11 @@ func (l *Local) Sessions(ctx context.Context) ([]Session, error) {
 		var lastAcct string
 		var lastAt int64
 		for _, a := range r.Accounts {
+			// A request no account could take is recorded with an empty
+			// account; it is not a placement, so it is not listed as one.
+			if a.AccountID == "" {
+				continue
+			}
 			s.Accounts = append(s.Accounts, SessionAccount{
 				AccountID: a.AccountID, Requests: a.Requests, CostMicros: a.CostMicros,
 				FirstAt: a.FirstAt, LastAt: a.LastAt,

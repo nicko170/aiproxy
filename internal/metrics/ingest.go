@@ -301,8 +301,8 @@ VALUES (?,?,?,?,?,?,?,?,?,?,?)
 ON CONFLICT(session_id) DO UPDATE SET
   first_seen     = min(first_seen, excluded.first_seen),
   last_seen      = max(last_seen, excluded.last_seen),
-  project        = COALESCE(excluded.project, project),
-  project_name   = COALESCE(excluded.project_name, project_name),
+  project        = CASE WHEN `+projectNewWins+` THEN excluded.project ELSE project END,
+  project_name   = CASE WHEN `+projectNewWins+` THEN excluded.project_name ELSE project_name END,
   cwd            = COALESCE(excluded.cwd, cwd),
   git_root       = COALESCE(excluded.git_root, git_root),
   branch         = COALESCE(excluded.branch, branch),
@@ -350,6 +350,19 @@ ON CONFLICT(session_id) DO UPDATE SET
 	}
 	return tx.Commit()
 }
+
+// projectNewWins decides whether an upsert's project key replaces the stored
+// one. The key is derived from the best source a request carried (remote, else
+// git root, else folder), and requests differ in what they carry: one without
+// safeguards yields only a folder. Letting that overwrite a remote-based key
+// would move the session's whole history to another project, so a key only
+// replaces one from an equal or weaker source. Unqualified columns are the
+// stored row; excluded.* is the incoming one.
+const projectNewWins = `excluded.project IS NOT NULL AND (
+    project IS NULL
+    OR excluded.remote IS NOT NULL
+    OR (remote IS NULL AND excluded.git_root IS NOT NULL)
+    OR (remote IS NULL AND git_root IS NULL))`
 
 func nullIfEmpty(s string) any {
 	if s == "" {

@@ -176,3 +176,33 @@ func TestPruneDeletesExpiredSessions(t *testing.T) {
 		t.Errorf("remaining = %v, want [new]", ids)
 	}
 }
+
+// A request without safeguards yields a folder-based project key; it must not
+// replace the remote-based key a richer request already established, or the
+// session's whole history would jump between projects.
+func TestRecordSessionKeepsTheBestProjectSource(t *testing.T) {
+	s, ing := newTestIngester(t)
+	ing.RecordSession(SessionInfo{SessionID: "s", SeenAt: 1, Project: "github.com/o/r", ProjectName: "o/r",
+		Remote: "github.com/o/r", GitRoot: "/w/r", Cwd: "/w/r"})
+	ing.RecordSession(SessionInfo{SessionID: "s", SeenAt: 2, Project: "/w/r", ProjectName: "r", Cwd: "/w/r"})
+	flush(t, ing)
+	var project, name string
+	if err := s.DB().QueryRow(`SELECT project, project_name FROM sessions WHERE session_id='s'`).Scan(&project, &name); err != nil {
+		t.Fatal(err)
+	}
+	if project != "github.com/o/r" || name != "o/r" {
+		t.Errorf("project = %q (%q), want the remote-based key kept", project, name)
+	}
+
+	// A folder-only session that later reveals its remote upgrades.
+	ing.RecordSession(SessionInfo{SessionID: "t", SeenAt: 1, Project: "/w/x", ProjectName: "x", Cwd: "/w/x"})
+	ing.RecordSession(SessionInfo{SessionID: "t", SeenAt: 2, Project: "/w/x", ProjectName: "x", GitRoot: "/w/x", Cwd: "/w/x"})
+	ing.RecordSession(SessionInfo{SessionID: "t", SeenAt: 3, Project: "github.com/o/x", ProjectName: "o/x", Remote: "github.com/o/x"})
+	flush(t, ing)
+	if err := s.DB().QueryRow(`SELECT project FROM sessions WHERE session_id='t'`).Scan(&project); err != nil {
+		t.Fatal(err)
+	}
+	if project != "github.com/o/x" {
+		t.Errorf("project = %q, want the upgrade to the remote key", project)
+	}
+}

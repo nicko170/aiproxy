@@ -147,3 +147,49 @@ func TestSessionsWindowCycles(t *testing.T) {
 		t.Error("frame does not show the new window")
 	}
 }
+
+// reordered returns the fixture with the second session now most recent, so a
+// refresh puts it first within its project.
+func reordered(m Model) sessionsMsg {
+	list, projects := fixtureSessions()
+	list[0], list[1] = list[1], list[0]
+	return sessionsMsg{list: list, projects: projects, window: m.sess.window}
+}
+
+func TestSessionsPickerMovesTheSessionItWasOpenedFor(t *testing.T) {
+	m := sessionsModel()
+	rec := &moveRecordingSource{}
+	m.src = rec
+	m, _ = pressKeys(t, m, "down", "m") // picker on 7ee3b5f4
+	next, _ := m.Update(reordered(m))   // a poll lands while the picker is open
+	m = next.(Model)
+	_, cmd := pressKeys(t, m, "down", "enter")
+	if cmd == nil {
+		t.Fatal("no command")
+	}
+	cmd()
+	if len(rec.moves) != 1 || rec.moves[0][0] != "7ee3b5f4-b2de-4fd5-9c28-d7ae59493a7a" {
+		t.Errorf("moves = %v, want the session the picker was opened for", rec.moves)
+	}
+}
+
+func TestSessionsCursorFollowsTheSessionAcrossRefresh(t *testing.T) {
+	m := sessionsModel()
+	m, _ = pressKeys(t, m, "down") // on 7ee3b5f4
+	next, _ := m.Update(reordered(m))
+	m = next.(Model)
+	if s, ok := m.selectedSession(); !ok || s.ID != "7ee3b5f4-b2de-4fd5-9c28-d7ae59493a7a" {
+		t.Errorf("selected %q after refresh, want the cursor to stay on 7ee3b5f4", s.ID)
+	}
+}
+
+func TestSessionsIgnoresAResponseForAnotherWindow(t *testing.T) {
+	m := sessionsModel()
+	m, _ = pressKeys(t, m, "w") // now 7d
+	stale := sessionsMsg{list: nil, projects: nil, window: 0}
+	next, _ := m.Update(stale)
+	m = next.(Model)
+	if len(m.sess.list) == 0 {
+		t.Error("a late 24h response replaced the data shown under 7d")
+	}
+}

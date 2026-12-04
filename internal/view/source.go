@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/nicko170/aiproxy/internal/account"
 	"github.com/nicko170/aiproxy/internal/config"
 	"github.com/nicko170/aiproxy/internal/provider"
 )
@@ -14,6 +15,10 @@ import (
 // control API boundary: a caller naming something that does not exist is a
 // 404, not a 500 (see internal/proxy.writeMutationError).
 var ErrUnknownAccount = errors.New("unknown account")
+
+// ErrMoveRefused is returned by MoveSession for an account that cannot serve
+// the session right now (disabled, errored, or out of quota).
+var ErrMoveRefused = account.ErrMoveRefused
 
 // Source is the presentation seam (spec §3.1): the single query interface
 // both the TUI (stage 4) and the web dashboard (stage 5) read through, so

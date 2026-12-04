@@ -95,6 +95,12 @@ func TestControlAPISessionsListMoveAndProjects(t *testing.T) {
 	if code := postMove(t, h, "sess-1", "nope"); code != http.StatusNotFound {
 		t.Errorf("unknown account status = %d, want 404", code)
 	}
+	if err := h.mgr.SetEnabled("acct-0", false); err != nil {
+		t.Fatal(err)
+	}
+	if code := postMove(t, h, "sess-1", "acct-0"); code != http.StatusConflict {
+		t.Errorf("move to a disabled account = %d, want 409", code)
+	}
 
 	var projects []view.ProjectSpend
 	getJSON(t, fmt.Sprintf("%s%s/api/v1/projects?from=%d&to=%d", h.srv.URL, ReservedPrefix, now-3600e3, now+1000), &projects)

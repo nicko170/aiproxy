@@ -82,11 +82,11 @@ registerScreen("sessions", {
       try {
         await api(`/sessions/${encodeURIComponent(s.id)}/account`, { method: "POST", body: JSON.stringify({ accountId }) });
       } catch (e) { errors.set(s.id, e.message); }
-      await load();
+      await load({ force: true });
     }
 
     function placement(s) {
-      const sel = el("select", { "aria-label": "move session " + s.id.slice(0, 8), onchange: (e) => move(s, e.target.value) },
+      const sel = el("select", { "aria-label": "move session " + s.id.slice(0, 8), onchange: (e) => { e.target.blur(); move(s, e.target.value); } },
         el("option", { value: "", selected: !s.movedTo }, s.movedTo ? "Clear move" : `Auto (${labels.get(s.accountId) || s.accountId || "-"})`),
         accounts.map((a) => el("option", { value: a.id, selected: a.id === s.movedTo }, "Move to " + a.label + ` (p${a.priority})`)));
       return el("span", { class: "inline", onclick: (e) => e.stopPropagation() }, sel,
@@ -146,7 +146,7 @@ registerScreen("sessions", {
       }));
     }
 
-    async function load() {
+    async function load({ force = false } = {}) {
       const to = Date.now(), from = to - WINDOWS[win];
       try {
         [sessions, projects, accounts] = await Promise.all([
@@ -158,11 +158,12 @@ registerScreen("sessions", {
         return;
       }
       // Never redraw under an open dropdown: the operator is mid-choice.
-      if (list.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
+      if (!force && list.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
       draw();
     }
 
-    this.stop = startPolling(load, 5000);
+    // Not faster: a 30-day project rollup reads every request in the window.
+    this.stop = startPolling(() => load(), 10000);
   },
   unmount() { this.stop?.(); },
 });

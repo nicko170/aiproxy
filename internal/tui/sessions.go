@@ -13,8 +13,9 @@ import (
 	"github.com/nicko170/aiproxy/internal/view"
 )
 
-// sessionsEvery is how often the Sessions screen re-reads while visible.
-const sessionsEvery = 5 * time.Second
+// sessionsEvery is how often the Sessions screen re-reads while visible. Not
+// faster: a 30-day project rollup reads every request in the window.
+const sessionsEvery = 10 * time.Second
 
 // sessionWindows are the project-spend windows w cycles through.
 var sessionWindows = []struct {
@@ -34,7 +35,8 @@ type sessionsState struct {
 	expanded  map[string]bool
 
 	sel      int
-	picking  bool // account picker open for the selected session
+	picking  bool   // account picker open
+	pickFor  string // the session the picker was opened for
 	pickSel  int
 	fetching bool
 	at       time.Time
@@ -44,6 +46,7 @@ type sessionsMsg struct {
 	list     []view.Session
 	projects []view.ProjectSpend
 	err      error
+	window   int // the window this was read for
 }
 
 // sessRow is one selectable line: a project header or a session.
@@ -62,17 +65,18 @@ type sessGroup struct {
 func (m Model) fetchSessions() tea.Cmd {
 	src := m.src
 	parent := m.ctx
-	d := sessionWindows[m.sess.window].d
+	win := m.sess.window
+	d := sessionWindows[win].d
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(parent, fetchTimeout)
 		defer cancel()
 		list, err := src.Sessions(ctx)
 		if err != nil {
-			return sessionsMsg{err: err}
+			return sessionsMsg{err: err, window: win}
 		}
 		now := time.Now()
 		projects, err := src.ProjectSpend(ctx, view.Window{From: now.Add(-d).UnixMilli(), To: now.UnixMilli()})
-		return sessionsMsg{list: list, projects: projects, err: err}
+		return sessionsMsg{list: list, projects: projects, err: err, window: win}
 	}
 }
 
@@ -97,14 +101,27 @@ func (m Model) updateSessions(msg tea.Msg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.sess.fetching = false
+	if r.window != m.sess.window {
+		return m, nil // read for a window the operator has since left
+	}
 	m.sess.at = m.now
 	if r.err != nil {
 		m.sess.err = r.err.Error()
 		return m, nil
 	}
+	// The list re-sorts on every read, so the cursor follows what it was on
+	// rather than staying at an index that now names something else.
+	keep := m.selectedRowKey()
 	m.sess.err = ""
 	m.sess.list, m.sess.projects = r.list, r.projects
-	if rows := m.sessionRows(); m.sess.sel >= len(rows) {
+	rows := m.sessionRows()
+	for i, row := range rows {
+		if m.rowKey(row) == keep {
+			m.sess.sel = i
+			return m, nil
+		}
+	}
+	if m.sess.sel >= len(rows) {
 		m.sess.sel = max(0, len(rows)-1)
 	}
 	return m, nil
@@ -160,6 +177,32 @@ func (m Model) sessionRows() []sessRow {
 	return rows
 }
 
+// rowKey identifies a row across refreshes: "p:<project>" or "s:<session id>".
+func (m Model) rowKey(r sessRow) string {
+	if r.session < 0 {
+		return "p:" + r.project
+	}
+	return "s:" + m.sess.list[r.session].ID
+}
+
+func (m Model) selectedRowKey() string {
+	rows := m.sessionRows()
+	if m.sess.sel < 0 || m.sess.sel >= len(rows) {
+		return ""
+	}
+	return m.rowKey(rows[m.sess.sel])
+}
+
+// sessionByID finds a live session; ok is false once it has dropped off.
+func (m Model) sessionByID(id string) (view.Session, bool) {
+	for _, s := range m.sess.list {
+		if s.ID == id {
+			return s, true
+		}
+	}
+	return view.Session{}, false
+}
+
 func (m Model) selectedSession() (view.Session, bool) {
 	rows := m.sessionRows()
 	if m.sess.sel < 0 || m.sess.sel >= len(rows) || rows[m.sess.sel].session < 0 {
@@ -186,7 +229,7 @@ func (m Model) sessionsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			}
 		case "enter":
 			s.picking = false
-			sess, ok := m.selectedSession()
+			sess, ok := m.sessionByID(s.pickFor)
 			if !ok || s.pickSel >= len(m.accounts) {
 				return m, nil
 			}
@@ -230,6 +273,7 @@ func (m Model) sessionsKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		s.picking = true
+		s.pickFor = sess.ID
 		s.pickSel = 0
 		target := sess.MovedTo
 		if target == "" {
@@ -454,8 +498,8 @@ func (m Model) sessionDetail(s view.Session) []string {
 
 func (m Model) viewSessionPicker() []string {
 	th := m.th
-	s, _ := m.selectedSession()
-	lines := []string{"  " + th.bold("move session "+shortID(s.ID)+" to:"), ""}
+	s, _ := m.sessionByID(m.sess.pickFor)
+	lines := []string{"  " + th.bold("move session "+shortID(m.sess.pickFor)+" to:"), ""}
 	for i, a := range m.accounts {
 		cursor := "    "
 		if i == m.sess.pickSel {
