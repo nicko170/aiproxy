@@ -57,6 +57,26 @@ func TestExtractSessionContextFallsBackToSystemPrompt(t *testing.T) {
 	}
 }
 
+func TestExtractSessionContextFallsBackToFirstMessage(t *testing.T) {
+	body := `{"system":[{"type":"text","text":"no env here"}],"messages":[{"role":"user","content":[
+	  {"type":"text","text":"<system-reminder>\n# Environment\n - Primary working directory: /m/n\n</system-reminder>"},
+	  {"type":"text","text":"hi"}]}]}`
+	if got := ExtractSessionContext([]byte(body), http.Header{}); got.Cwd != "/m/n" {
+		t.Errorf("cwd = %q, want /m/n from the first message", got.Cwd)
+	}
+}
+
+// Real claude-cli 2.1.336 shape: the environment block arrives in a
+// role:"system" message after the first user message.
+func TestExtractSessionContextFindsEnvInSystemRoleMessage(t *testing.T) {
+	body := `{"system":"x","messages":[
+	  {"role":"user","content":[{"type":"text","text":"<system-reminder>gitStatus</system-reminder>"}]},
+	  {"role":"system","content":[{"type":"text","text":"# Environment\n - Primary working directory: /p/q\n - Is a git repository: true"}]}]}`
+	if got := ExtractSessionContext([]byte(body), http.Header{}); got.Cwd != "/p/q" {
+		t.Errorf("cwd = %q, want /p/q from the system-role message", got.Cwd)
+	}
+}
+
 func TestSessionContextProjectPrefersGitRootWithoutRemote(t *testing.T) {
 	c := SessionContext{Cwd: "/r/sub", GitRoot: "/r"}
 	if key, name := c.Project(); key != "/r" || name != "r" {

@@ -46,6 +46,7 @@ func (c SessionContext) Project() (key, name string) {
 // a multi-megabyte body is skipped by the decoder rather than materialised.
 type ccBody struct {
 	System     json.RawMessage `json:"system"`
+	Messages   json.RawMessage `json:"messages"`
 	Metadata   json.RawMessage `json:"metadata"`
 	Safeguards json.RawMessage `json:"safeguards"`
 }
@@ -98,7 +99,10 @@ func ExtractSessionContext(body []byte, h http.Header) SessionContext {
 		}
 	}
 	if c.Cwd == "" {
-		c.Cwd = workingDirFromSystem(b.System)
+		c.Cwd = workingDirFromText(b.System)
+	}
+	if c.Cwd == "" {
+		c.Cwd = workingDirFromMessages(b.Messages)
 	}
 
 	// metadata.user_id is itself a JSON document encoded as a string.
@@ -132,9 +136,46 @@ func clientVersion(ua string) string {
 
 var primaryDirMarker = []byte("Primary working directory: ")
 
-// workingDirFromSystem finds the environment block's working directory in a
-// system prompt given as a string or as an array of text blocks.
-func workingDirFromSystem(raw json.RawMessage) string {
+// envScanMessages bounds how many leading messages are searched for the
+// environment block.
+const envScanMessages = 4
+
+// workingDirFromMessages reads the working directory from the first few
+// messages. Current clients put the environment block in a role:"system"
+// message near the start of the conversation rather than in the system prompt.
+// Elements are streamed and only one carrying the marker is decoded, so a long
+// history costs a scan, not a parse.
+func workingDirFromMessages(raw json.RawMessage) string {
+	if len(raw) == 0 || !bytes.Contains(raw, primaryDirMarker) {
+		return ""
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('[') {
+		return ""
+	}
+	for i := 0; i < envScanMessages && dec.More(); i++ {
+		var elem json.RawMessage
+		if dec.Decode(&elem) != nil {
+			return ""
+		}
+		if !bytes.Contains(elem, primaryDirMarker) {
+			continue
+		}
+		var m struct {
+			Content json.RawMessage `json:"content"`
+		}
+		if json.Unmarshal(elem, &m) == nil {
+			if dir := workingDirFromText(m.Content); dir != "" {
+				return dir
+			}
+		}
+	}
+	return ""
+}
+
+// workingDirFromText finds the environment block's working directory in
+// content given as a string or as an array of text blocks.
+func workingDirFromText(raw json.RawMessage) string {
 	if len(raw) == 0 || !bytes.Contains(raw, primaryDirMarker) {
 		return ""
 	}
