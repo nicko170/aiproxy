@@ -343,6 +343,7 @@ have to re-authorize an account you have already logged into there.
 | `3` | Usage | stacked usage charts and a ledger table |
 | `4` | Accounts | add, import, enable, reprioritize, remove |
 | `5` | Settings | edit runtime settings in place |
+| `6` | Sessions | live sessions by project, spend per project, move a session |
 
 `tab` / `shift+tab` cycle screens. `?` opens help, `q` quits (and shuts the
 proxy down with it). `l` asks which provider (`a` Anthropic, `c` ChatGPT) and
@@ -355,7 +356,9 @@ Per-screen keys are shown in the footer: `space` pauses the activity feed,
 `a`/`m`/`c` filter it by account/model/outcome and `v` toggles the log view;
 `r` cycles the usage range (1h, 24h, 7d, 30d) and `g` cycles the grouping
 (account, model, outcome); on Accounts, `e` toggles enabled, `+`/`-` change
-priority, `x` removes, and `enter` opens detail.
+priority, `x` removes, and `enter` opens detail; on Sessions, `enter` opens a
+project or session, `e` expands everything, `m` moves a session, `x` clears the
+move and `w` cycles the spend window (24h, 7d, 30d).
 
 ## Warming idle accounts
 
@@ -486,6 +489,14 @@ in the past score nothing, so an imminent reset on an exhausted window is not
 mistaken for an opportunity and an account carrying no quota data at all sorts
 last instead of first.
 
+**Session affinity** keeps a conversation on the account that last served it, so
+its prompt cache stays warm, but it only ever breaks ties. It never holds a
+session on a worse priority than an account that can serve it: a session that
+spilled onto a fallback account while every primary was spent moves back as soon
+as a primary recovers, at the cost of one cold cache write. Without that, a
+fallback with only a weekly window (no 5h limit) would keep the session for
+days.
+
 This ranking is only as good as the quota data behind it. An account with no
 observed buckets scores zero, which is why the probe renews credentials and runs
 once at startup — see `quotaProbe.intervalSeconds` under
@@ -517,6 +528,34 @@ alone.
 It is **not persisted**. A forced override is a live intervention, and one set
 days ago silently applying after a restart is a surprise rather than a setting —
 so restarting is also the way out if you forget it is on.
+
+## Sessions
+
+aiproxy tracks every Claude Code session (by its `x-claude-code-session-id`) and
+shows the ones active in the last 24h on the TUI's Sessions screen (`6`) and the
+dashboard's Sessions page, grouped by project.
+
+From each session's requests it reads, at most once a minute: the working
+directory, git root, branch and remote, a device id (which machine), and the
+client version. The **project** is the git remote (`github.com/owner/repo`), so
+worktrees and clones on other machines roll up together; without a remote it is
+the git root, then the folder. None of this is a documented Claude Code
+contract, so a session that sends less simply shows less. Prompts and bodies are
+never stored.
+
+**Spend by project** covers 24h, 7d or 30d and is backfilled: requests are
+attributed through their session when you read the numbers, so a session whose
+project is only learned later (one resumed from before an upgrade, say) counts
+toward it for its whole retained history. Sessions whose project is not known
+show as *unattributed*. The numbers are informational: API-list-price
+equivalents, the same as the Usage screen.
+
+**Moving a session** sends that one session to an account of your choosing, ahead
+of [forcing](#forcing-one-account), session affinity and priority. It follows
+the same rules as forcing: it does not beat eligibility, a transient rate limit
+keeps the move, and it ends once the account is genuinely spent. A strict
+[routing rule](#routing-rules) still wins. Moves are not persisted, and like the
+rest of a session's routing state they are forgotten after 24h idle.
 
 ## Overloaded upstreams
 
@@ -753,6 +792,9 @@ POST   /_aiproxy/api/v1/update
 POST   /_aiproxy/api/v1/accounts/import
 POST   /_aiproxy/api/v1/accounts/login
 DELETE /_aiproxy/api/v1/accounts/login/{sessionId}
+GET    /_aiproxy/api/v1/sessions
+GET    /_aiproxy/api/v1/projects?from=&to=
+POST   /_aiproxy/api/v1/sessions/{id}/account   {"accountId": ""} clears
 ```
 
 Anything under the prefix that isn't a control route is a 404, never a proxied
